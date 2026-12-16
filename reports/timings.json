@@ -1,0 +1,44 @@
+{
+  "lake_trades_s": 1337.0,
+  "lake_wallets_s": 253.0,
+  "lake_s": 1597.51,
+  "lake_gb": 14.655254364013672,
+  "lake_months": 50,
+  "lake_tasks": "191",
+  "features_s": 4955,
+  "feature_parts": {
+    "activity": 3425.0,
+    "timing": 746.0,
+    "clock": 275.0,
+    "daily": 190.0,
+    "two_sided": 293.0
+  },
+  "classify_s": 159.89,
+  "performance_s": 2575.0,
+  "performance_parts": {
+    "wash pairs": 898.0,
+    "enrich trades": 836.0,
+    "wash summary": 16.0,
+    "monthly share": 102.0,
+    "perf by class": 82.0,
+    "perf by category": 85.0,
+    "perf by month": 80.0,
+    "flows": 27.0,
+    "wallet pnl": 102.0,
+    "market accuracy": 344.0
+  },
+  "serve_s": 55.22,
+  "mongo": {
+    "wallets": 1943121,
+    "markets": 1538464,
+    "monthly_share": 396,
+    "perf_by_class": 8,
+    "perf_by_class_category": 24,
+    "perf_by_class_month": 197,
+    "flows": 96,
+    "wash_summary": 50
+  },
+  "pandas_bytes_per_row": 71,
+  "pandas_gb_estimate": 101.032906777,
+  "features_note": "activity from run 1; timing/clock/two_sided + join from run 3; daily + join from run 4"
+}

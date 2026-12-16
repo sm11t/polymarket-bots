@@ -1,0 +1,10 @@
+.venv/
+data/
+models/*.parquet
+spark-warehouse/
+metastore_db/
+derby.log
+__pycache__/
+.ipynb_checkpoints/
+ref/
+*.log

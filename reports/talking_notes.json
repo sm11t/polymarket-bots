@@ -1,0 +1,90 @@
+[
+ [
+  "title",
+  "Hi, I'm Asmit. My project is called Bots vs. Humans. Polymarket is a prediction market, and its prices get quoted as forecasts. I wanted to know how much of that trading is actually done by software, and whether the software makes or loses money against people. I used the full on-chain history: 1.42 billion fills, 51 GB of Parquet. Short version up front: about 62% of all volume is bots."
+ ],
+ [
+  "overview",
+  "Here's the plan. Three questions: who trades, who wins, and does it matter for how accurate the prices are. The pipeline runs left to right. I download the data, Spark turns it into a data lake partitioned by month, then builds a behaviour profile for every wallet. A Spark MLlib classifier labels wallets bot or human. A performance stage works out profit and money flows. Then everything goes into MongoDB, there's a Streamlit dashboard on top, and a small Kafka plus Spark Streaming part that scores trades live."
+ ],
+ [
+  "repo",
+  "This is the repo. Every stage is one Python file under src, and run_pipeline.sh runs them in order. The heavy ones are lake, features, classify and performance; those are all Spark. stream has the Kafka producer and the streaming job, and dashboard is the Streamlit app. The data folder isn't in git."
+ ],
+ [
+  "dataset",
+  "The data is a public Hugging Face dataset of every Polymarket fill on Polygon. One row is one matched fill: a maker wallet, a taker wallet, a price, a size, which outcome token. I only needed two of the five tables, trades and markets, about 52 GB. Markets gives me the outcome, so I know which side won each trade. There are about 3.3 million distinct wallets."
+ ],
+ [
+  "growth",
+  "This is why the data is big now. Polymarket barely traded in 2023. In March 2026 it did over 200 million fills in one month. Most of 2026 is short crypto Up-or-Down markets and live sports, which settle in minutes. That's exactly where you'd expect bots."
+ ],
+ [
+  "bigdata",
+  "Why Spark and not pandas. Each fill has two wallets, so the wallet-level view is 2.85 billion rows. Just holding the columns I need in pandas would be around 101 GB, and I have 16. And the work is group-bys and sorts per wallet, which is what Spark is built for: it shuffles by wallet and spills to disk instead of crashing. I also did two things to make it fit: month partitions, and replacing the 42-character wallet addresses with 64-bit hashes, which makes every shuffle about four times smaller. The same code runs on a cluster by changing one setting."
+ ],
+ [
+  "ingest",
+  "Stage one, getting the data. The Hugging Face downloader did about 10 MB a second, then stalled at 47 and a half GB out of 51. Instead of starting over I kept what I had, cut off the last 64 MB in case it was half written, and fetched the rest as eight parallel range requests. Then I checked it: row count against the manifest, and the SHA-256 of the whole 51 GB against the hash Hugging Face publishes. It matched. That resume logic is now part of ingest.py."
+ ],
+ [
+  "lake",
+  "Stage two, the lake. Spark reads the raw file once. It casts the unsigned 64-bit columns, which Spark reads as decimals, to longs. It hashes the wallets with xxhash64, and checks there are no collisions. And it writes zstd Parquet partitioned by month. On the laptop that took 27 min. The settings that mattered are on the left: UTC time zone, otherwise all the hour-of-day features shift, and enough shuffle partitions to spill cleanly."
+ ],
+ [
+  "features",
+  "Stage three, features. Every fill becomes two rows, one per wallet, each with its own buy or sell. Then four passes over the data. Activity is the basics. Block bursts: how many fills a wallet gets into one two-second block. A person can't do ten. Clock profile: which hours of the day a wallet trades. People sleep, bots don't. Gaps is the time between a wallet's actions. That needs every wallet's fills in time order, so Spark sorts all 2.85 billion rows by wallet and time and a small Python function walks through them once. My first version used a window function and it got stuck for almost an hour on the biggest wallet, which has 21 million fills. And two-sided: does it buy and sell in the same market, which is what market makers do. That gives one row per wallet, 40 columns. The whole stage took 1.4 h."
+ ],
+ [
+  "labels",
+  "Nobody publishes a list of bots, so I can't do normal supervised learning. Instead I label only the extremes. A bot seed has at least a thousand fills, and on most of its busy days it trades in 20 or more of the 24 hours, with about a minute between actions. A human seed is never active in more than 14 hours of any day, so it sleeps, and waits at least five minutes between trades. My first version counted hours over a wallet's whole life and used fills per block, and it called three quarters of all volume bots. That was wrong: anyone who trades for a year eventually covers all 24 hours, and one big market order can hit ten resting orders in a single block. So the rules work per day now. That gives 5,723 bot seeds and 967,704 human seeds. Everyone in between gets a score from the model."
+ ],
+ [
+  "classifier",
+  "My first model scored perfectly, and that was the problem: it just learned my rules back. So I trained two GBT models with cross-validation. Model A sees everything and mostly copies the rules. Model B is not allowed to see anything about hours, days or gaps. It only sees things like trade size, maker share, prices, fills per block, and quoting both sides. It still gets an AUC of 1.000. So bots really are different in ways I never wrote a rule for. That's the model I use to score everyone. At the bottom: if I move the cut-off from 0.5 to 0.95, the count of bots changes, which is why I report the uncertain group separately."
+ ],
+ [
+  "who_trades",
+  "First question: who trades. Orange is bots. In 2022 and 2023 bots were about a third of volume. Then it climbs: 41% in 2024, 54% in 2025, and 66% this year. In the latest month it's 68%. The dip at the end of 2024 is the US election, when a lot of new people showed up. And look at the bottom number: bots are only 3.7% of wallets. A small number of machines does most of the trading."
+ ],
+ [
+  "who_wins",
+  "Second question: who wins. I score every fill on a resolved market by what it was worth at the end. Bots make about half a cent per dollar traded, and they make it both as makers and as takers. Humans lose about one cent per dollar, both ways. Casual wallets, people with fewer than 20 fills, lose the most: five cents per dollar when they take liquidity. Half a cent sounds tiny, but on this much volume it's $244M for bots and -$219M lost by humans. One caveat on the right: most bots don't make money. Only about 28% do, and the top one percent take 84% of the profit."
+ ],
+ [
+  "category",
+  "Is it just one kind of market? No. Bots are positive in all six categories and humans are negative in all six. Bots are thickest in crypto and sports, the 15-minute Up-or-Down markets and live games, where being a few seconds faster matters. Casual bettors in sports lose the most, over five cents per dollar."
+ ],
+ [
+  "flows",
+  "Because every resolved trade is zero-sum between the two wallets, I can see exactly who paid whom. Rows are the maker, the side that posted the order; columns are the taker. The big blue cell is the main story: bot makers won $157M from humans trading into their prices. When humans post the orders, bots still win, about $59M, by picking off stale orders. And bots fight each other: fast bot takers beat bot makers by $74M. Net, about $240M went from people to bots."
+ ],
+ [
+  "accuracy",
+  "Third question: does this matter for the forecasts? I take each market's price halfway through its life and score it against the outcome with the Brier score; lower is better. At first glance, more bots looks worse: 0.16 versus 0.22. But that's because bot-heavy markets are mostly 15-minute crypto and live sports, which are basically coin flips halfway through. Within politics, economy and weather, the most bot-heavy markets are actually the most accurate. And by the last trade everything is near-perfect. So bot-driven prices are not noise."
+ ],
+ [
+  "robust",
+  "How could these numbers be wrong? First, wash trading: two wallets trading back and forth. I remove it before computing anything. It's 3.6% overall, but 29% in November 2024. That's a lower bound, since I only catch pairs. Second, the cut-off: moving it changes the number of small bot wallets a lot but the volume share only a little, and never the ranking. Third, about 39% of the wallets I call bots do sleep. They're small though, about 6% of bot volume. And fees and maker rewards aren't in the data; rewards go mostly to bots, so if anything I understate bot profits."
+ ],
+ [
+  "live",
+  "The serving side. Everything goes into MongoDB with indexes, so the dashboard can look up any of almost two million wallets instantly. The live part: a Kafka producer replays a real day of trades, and a Spark Structured Streaming job joins each fill to the wallet classes and computes the bot share every minute. It also flags wallets that aren't known bots but suddenly do 30 fills in a minute. That's what an exchange would want on a screen. If there's time I can show it live."
+ ],
+ [
+  "challenges",
+  "A few things that cost me real time. The download stalled at 47 GB, so I resumed it with parallel range requests and checked the hash. Spark's time zone shifted every hour feature by five hours until I set it to UTC. My first classifier just copied my labelling rules. And the window function for gaps got stuck for almost an hour on one wallet with 21 million fills, so I replaced it with a sort plus a streaming pass, which took 12 minutes."
+ ],
+ [
+  "summary",
+  "All the numbers on one slide. 1.42 billion fills, 3.3 million wallets. Bots are about two thirds of volume. Bots plus half a cent per dollar, humans minus one cent."
+ ],
+ [
+  "conclusion",
+  "To wrap up. Polymarket is mostly bots now. They make a small edge per trade, which adds up to hundreds of millions, mostly paid by people who trade into their prices. That edge is shrinking as bots compete with each other. And the prices are still good forecasts. Next steps would be running this on a cluster with the raw event table so I can include fees, rebuilding real positions instead of fills, and linking wallets that belong to the same operator."
+ ],
+ [
+  "thanks",
+  "Thank you. Happy to take questions, or show the dashboard."
+ ]
+]

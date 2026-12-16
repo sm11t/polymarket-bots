@@ -1,0 +1,11 @@
+pyspark==4.0.1
+pyarrow>=17
+pandas>=2.2
+duckdb>=1.1
+huggingface_hub>=0.34
+pymongo>=4.8
+kafka-python-ng>=2.2
+streamlit>=1.40
+plotly>=5.24
+matplotlib>=3.9
+scikit-learn>=1.5
