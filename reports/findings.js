@@ -72,8 +72,7 @@ module.exports = function (H) {
 
     dashboardImages: () => {
       const out = [];
-      [["dash_who_trades.png", "Figure 12 – Dashboard: who trades"], ["dash_who_wins.png", "Figure 13 – Dashboard: who wins"],
-        ["dash_wallets_live.png", "Figure 14 – Dashboard: wallet lookup and live bot radar"]].forEach(([f, c]) => {
+      [["dash_wallets_live.png", "Figure 12 – Dashboard: wallet lookup and live bot radar"]].forEach(([f, c]) => {
         const fp = FIG(f);
         if (fs.existsSync(fp)) out.push(img(fp, 6.4, { title: c }), caption(c));
       });
